@@ -129,6 +129,12 @@ body.touch #toasts{top:50px;width:min(380px,48vw)}body.touch .toast{font-size:14
 body.touch #bEnd{bottom:auto;top:56px}
 @media (max-width:700px){#topL{right:10px}#topR{top:46px}#obj{top:96px}#dash{transform:scale(.85);transform-origin:right bottom}#prog{width:calc(100vw - 20px)}}
 @media (prefers-reduced-motion:reduce){.toast{animation:none}}
+#hRest{display:flex;align-items:center;gap:7px}#hRest s{display:block;width:70px;height:8px;border-radius:4px;background:#ffffff26;overflow:hidden;text-decoration:none}#hRest s i{display:block;height:100%;background:#3fbf9f}#hRest b{font-size:13px;min-width:32px;text-align:right}
+#tired{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 30%,#000 105%);opacity:0;transition:opacity .6s}
+#blink,#fade{position:fixed;inset:0;pointer-events:none;background:#000;opacity:0}#blink{transition:opacity .15s}#blink.on{opacity:.96}
+#fade{transition:opacity .6s;display:grid;place-items:center;color:#fff;font:700 30px "Barlow Condensed",sans-serif;text-align:center}#fade.on{opacity:1}
+.rest-opt{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:8px 10px;border-radius:10px;background:#0f6e6a14;margin-top:6px}.rest-opt small{display:block;color:#5b6b6a}.rest-opt.warn small{color:#b3261e;font-weight:600}
+@media (max-width:900px){#hRest span{display:none}#hRest s{width:46px}}
 </style>
 </head>
 <body>
@@ -142,9 +148,10 @@ body.touch #bEnd{bottom:auto;top:56px}
   </div>
 </div>
 
+<div id="tired"></div><div id="blink"></div><div id="fade"></div>
 <div id="hud" class="off">
   <div id="topL"><div class="chip brand">LÍNEA QUETZAL</div><div id="hTrip" class="chip"></div></div>
-  <div id="topR"><div id="hClock" class="chip"></div><div id="hMoney" class="chip"></div><button id="bMenu" class="chip btn">Menú</button></div>
+  <div id="topR"><div id="hRest" class="chip" title="Descanso del operador"><span>Descanso</span><s><i id="bRest"></i></s><b id="tRest"></b></div><div id="hClock" class="chip"></div><div id="hMoney" class="chip"></div><button id="bMenu" class="chip btn">Menú</button></div>
   <div id="obj"><h3 id="objT">Objetivos</h3><ul id="objL"></ul></div>
   <div id="toasts"></div>
   <div id="prompt"></div>
@@ -188,7 +195,7 @@ body.touch #bEnd{bottom:auto;top:56px}
 <script>
 {
 /* ============ utilidades ============ */
-const WEBVER='1.2.0';
+const WEBVER='1.3.0';
 const PI=Math.PI,TAU=PI*2;
 const $=s=>document.querySelector(s);
 const rnd=(a,b)=>a+Math.random()*(b-a),ri=(a,b)=>Math.floor(rnd(a,b+1)),pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -232,7 +239,7 @@ const capOf=m=>seatsOf(m).length;
 /* ============ guardado ============ */
 const KEY='lineaQuetzal.v1';
 const mkRec=(id,uid)=>({uid,model:id,fuel:MODEL[id].tank*.6,motor:100,tires:[100,100,100,100,100,100],clean:85,km:0});
-const fresh=()=>({money:20000,xp:0,city:'cdmx',time:7*60+40,day:1,fleet:[mkRec('eco',1)],active:1,next:2,stats:{trips:0,km:0,pax:0,earned:0,best:0}});
+const fresh=()=>({rest:100,money:20000,xp:0,city:'cdmx',time:7*60+40,day:1,fleet:[mkRec('eco',1)],active:1,next:2,stats:{trips:0,km:0,pax:0,earned:0,best:0}});
 const SKEY='lineaQuetzal.partidas';let slotId=null;
 function readSlots(){let d=null;try{d=JSON.parse(localStorage.getItem(SKEY))}catch(e){}if(!d||!Array.isArray(d.list))d={list:[],n:0};
  if(!d.list.length&&!d.migrated){d.migrated=1;try{const old=JSON.parse(localStorage.getItem(KEY));if(old&&old.fleet){d.n=1;d.list.push({id:'p1',name:'Partida 1',created:Date.now(),updated:Date.now(),data:old})}}catch(e){}}
@@ -439,8 +446,9 @@ function drawBoard(T){const g=T.board.c.getContext('2d'),w=640,h=320;g.fillStyle
  (T.origin?board:[]).slice(0,6).forEach((t,i)=>{const y=82+i*40;g.fillStyle=i%2?'#151b20':'#0f1418';g.fillRect(10,y-28,w-20,38);g.fillStyle='#ffd36a';g.fillText(hhmm(t.dep),20,y);g.fillStyle='#fff';g.fillText(CITIES[t.to].n.toUpperCase(),110,y);g.fillStyle='#7fd0c8';g.fillText(t.cls.toUpperCase(),380,y);g.fillStyle='#fff';g.fillText('AND. 2',548,y)});
  if(!T.origin){g.fillStyle='#fff';g.fillText('LLEGADAS: ANDÉN 4',18,90)}T.board.t.needsUpdate=true}
 
+function advance(min){S.time+=min;while(S.time>=1440){S.time-=1440;S.day++;if(trip){trip.dep-=1440;trip.eta-=1440;if(trip.departAt!=null)trip.departAt-=1440}board.forEach(b=>b.dep-=1440)}}
 function genBoard(){board=[];const nb=nbrs(S.city),cls=MODEL[rec().model].cls;let t=S.time+20;
- for(let i=0;i<6;i++){const n=pick(nb),c=i<2?cls:pick(CLASSES);t+=ri(2,8)*5;const m=MODELS.find(x=>x.cls===c);const cap=capOf(MODEL[rec().model].cls===c?MODEL[rec().model]:m);board.push({to:n.c,dist:n.d,cls:c,dep:Math.round(t/5)*5,pax:Math.round(cap*rnd(.55,1)),price:Math.round(n.d*RATE[c]/5)*5})}
+ for(let i=0;i<6;i++){const n=pick(nb),c=i<2?cls:pick(CLASSES);t+=ri(3,14)*5;const m=MODELS.find(x=>x.cls===c);const cap=capOf(MODEL[rec().model].cls===c?MODEL[rec().model]:m);board.push({to:n.c,dist:n.d,cls:c,dep:Math.round(t/5)*5,pax:Math.round(cap*rnd(.55,1)),price:Math.round(n.d*RATE[c]/5)*5})}
  board.sort((a,b)=>a.dep-b.dep)}
 
 /* ============ mundo: ciudades, carreteras y relieve ============ */
@@ -539,7 +547,7 @@ function buildUrban(cid,ox,oz){
  pl.ex.forEach(e=>{e.lights.forEach(l=>trafficLight(e.P,l.s,l.off,ox,oz,world));
   const p=pAt(e.P,e.own+36,11.5),g=new THREE.Group();g.position.set(p.x+ox,0,p.z+oz);g.rotation.y=p.a;world.add(g);for(const x of[-1.7,1.7])cyl(g,.09,4.6,0x999999,x,2.3,0);sign(g,['→ '+CITIES[e.c].n.toUpperCase(),e.d+' km · CARRETERA'],4.6,1.7,0,4.6,-.06,PI,{w:460,h:170,bg:'#0a6b3a',font:'700 42px "Barlow Condensed",sans-serif'})});
  // edificios
- const B=[],tb=(x,z)=>Math.abs(x-ox)<80&&Math.abs(z-oz)<80;
+ const B=[],lot=lotOf(cid),tb=(x,z)=>(Math.abs(x-ox)<80&&Math.abs(z-oz)<80)||(Math.abs(x-ox-lot[0])<43&&Math.abs(z-oz-lot[1])<47);
  const okB=(c,dep,len)=>{const co=Math.cos(c.a),si=Math.sin(c.a);for(const[lx,lz]of[[0,0],[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[-1,0],[1,0]]){const ax=lx*dep/2,az=lz*len/2,wx=c.x+ax*co+az*si,wz=c.z-ax*si+az*co;if(nearSt(wx,wz,5.2)||hitSolid(wx,wz,.6)||tb(wx,wz))return false}return true};
  streets.filter(s=>s.bld).forEach(st=>{const P=st.P,end=(st.to||(P.length-1)*4)-6;for(const sd of[-1,1]){let s=(st.from||0)+Rg.r(2,8);while(s<end){const len=Rg.r(11,22),dep=Rg.r(10,17);const c=pAt(P,s+len/2,sd*(st.hw+5.4+dep/2+Rg.r(0,1.5)));const d=Math.hypot(c.x-ox,c.z-oz);
    const h=Rg.r(5,11)+(Rg()<.65?Rg.r(0,30)*Math.max(0,1-d/480):0);if(Rg()>.08&&okB(c,dep,len)){B.push([c.x,c.z,c.a,dep,h,len,Rg.p([0xd8d2c4,0xc9b79c,0xa7b4bd,0xe3d9c6,0xb9a48e,0x9fb1a3,0xd9c0a8,0xc7c2bb,0xe6cf9a])]);addSolid(c.x,c.z,c.a,dep,len,'city')}s+=len+Rg.r(1,4)}}});
@@ -554,6 +562,34 @@ function buildUrban(cid,ox,oz){
 function instB(B,tex,par){if(!B.length)return;const dum=new THREE.Object3D(),im=new THREE.InstancedMesh(BLDG,new THREE.MeshLambertMaterial({map:tex}),B.length),c=new THREE.Color();
  B.forEach(([x,z,a,dep,h,len,col,y],i)=>{dum.position.set(x,(y||0)+h/2-.6,z);dum.rotation.set(0,a,0);dum.scale.set(dep,h+1.2,len);dum.updateMatrix();im.setMatrixAt(i,dum.matrix);c.setHex(col);im.setColorAt(i,c)});im.instanceColor.needsUpdate=true;im.castShadow=true;im.receiveShadow=true;(par||world).add(im)}
 
+// ---- encierro: lote junto al bulevar que no estorbe a las avenidas
+function lotOf(cid){const pl=cityPlan(cid);if(pl.lot)return pl.lot;const pts=[];
+ pl.ex.forEach(e=>{e.P.forEach(p=>pts.push([p.x,p.z]));e.cross.forEach(s=>{for(let u=-70;u<=70;u+=6){const c=pAt(e.P,s,u);pts.push([c.x,c.z])}})});
+ const cands=[];for(const x of[95,155,215,275])for(const sg of[1,-1])cands.push([sg*x,-163,PI]);for(const x of[130,195,255])for(const sg of[1,-1])cands.push([sg*x,-53,0]);
+ const ok=([x,z,y])=>(y!==PI||Math.abs(x)+40<pl.BL)&&pts.every(([a,b])=>Math.abs(a-x)>52||Math.abs(b-z)>56);
+ return pl.lot=cands.find(ok)||[0,-163,PI]}
+let depot=null;
+function buildDepot(cid){const[lx,lz,yaw]=lotOf(cid),T=frame(lx,lz,yaw),g=new THREE.Group();g.position.set(lx,0,lz);g.rotation.y=yaw;world.add(g);T.g=g;T.box=[40,44];T.cid=cid;T.dep=true;
+ const col=(a,b,c,d)=>T.cols.push([a,b,c,d]),F=0x8d9196,lab=(t,w,x,y,z,o)=>sign(g,[t],w,w/8,x,y,z,PI,Object.assign({w:640,h:80,bg:'#0f6e6a',font:'800 52px "Barlow Condensed",sans-serif'},o));
+ const gr=new THREE.Mesh(new THREE.PlaneGeometry(76,84),new THREE.MeshLambertMaterial({map:concTex}));gr.rotation.x=-PI/2;gr.position.y=.04;gr.receiveShadow=true;g.add(gr);
+ box(g,.3,2.2,84,F,-38,1.1,0);col(-38.4,-37.6,-42,42);box(g,.3,2.2,84,F,38,1.1,0);col(37.6,38.4,-42,42);box(g,76,2.2,.3,F,0,1.1,42);col(-38,38,41.6,42.4);
+ for(const sg of[-1,1]){box(g,22,2.2,.3,F,sg*27,1.1,-42);col(sg>0?16:-38,sg>0?38:-16,-42.4,-41.6);box(g,1.2,7,1.2,0x0f6e6a,sg*16.6,3.5,-42);col(sg*16.6-.7,sg*16.6+.7,-42.7,-41.3)}
+ box(g,34.4,1.4,.9,0x0f6e6a,0,7.3,-42);sign(g,['ENCIERRO LÍNEA QUETZAL'],30,1.1,0,7.3,-42.5,PI,{w:1400,h:64,bg:'#0f6e6a',font:'800 52px "Barlow Condensed",sans-serif'});sign(g,['PATIO DE ENCIERRO · 20 km/h'],30,1.1,0,7.3,-41.5,0,{w:1400,h:64,bg:'#0f6e6a',font:'800 52px "Barlow Condensed",sans-serif'});
+ // autobuses guardados
+ [-31,-23,-15,-7].forEach((x,i)=>{box(g,.15,.02,17,0xffffff,x-4,.06,25);if(i===3)box(g,.15,.02,17,0xffffff,x+4,.06,25);if(i===2&&Math.random()<.4)return;const d=buildBus({model:MODELS[(i+cid.length)%MODELS.length].id},false,true);d.g.position.set(x,0,25);g.add(d.g);col(x-1.35,x+1.35,25-d.hz,25+d.hz)});
+ // dormitorio
+ box(g,20,4.6,14,0xe9e1cf,26,2.3,33);box(g,21,.5,15,0x0f6e6a,26,4.8,33);col(16,36,26,40);box(g,1.7,2.5,.12,0x6b4a2e,22,1.25,25.95);
+ for(const x of[18.5,29,33])box(g,2.2,1.2,.1,M(0x1d3a44),x,2.6,25.95);lab('DORMITORIO DE OPERADORES',14,26,3.95,25.9);box(g,4,.45,.9,0x7a5a3a,28,.45,24.6);
+ const pl=new THREE.PointLight(0xffe7b8,0,50,1.6);pl.position.set(0,7,5);g.add(pl);T.lights=[pl];
+ for(const[x,z]of[[-36,-38],[36,-38],[-36,10],[36,10]]){cyl(g,.12,7,0x444444,x,3.5,z);box(g,.9,.25,.5,lampMat,x,7,z)}
+ // diésel
+ box(g,1,.25,8,0xbdbdbd,33,.12,-6);for(const zz of[-8,-4]){box(g,.7,1.9,.6,0xf4f4f4,33,1.1,zz);box(g,.72,.35,.62,0x0f6e6a,33,1.8,zz)}col(32.4,33.6,-10,-2);
+ box(g,10,.4,12,0xf4f4f4,31,5.6,-6);for(const zz of[-11.4,-.6]){cyl(g,.2,5.6,0xdddddd,35.5,2.8,zz);col(35.2,35.8,zz-.3,zz+.3)}sign(g,['DIÉSEL'],4,1,26.05,5.6,-6,-PI/2,{w:256,h:64,bg:'#0f6e6a',font:'800 46px "Barlow Condensed",sans-serif'});
+ // lavado con manguera
+ const W=[-37,-23,-32,-6];for(const[w,h,x,z]of[[14,.15,-30,-32],[14,.15,-30,-6],[.15,26,-23,-19]])box(g,w,.03,h,M(0x2e86ab,{emissive:0x0a2a40}),x,.07,z);
+ box(g,.4,1.5,.4,0x2e86ab,-37.3,.75,-19);col(-37.6,-37,-19.3,-18.7);lab('LAVADO · MANGUERA',9,-30,3.4,-32.6,{bg:'#2e86ab'});cyl(g,.08,3.2,0x999999,-34.5,1.6,-32.4);cyl(g,.08,3.2,0x999999,-25.5,1.6,-32.4);
+ const mech=person(0x2e4a7d,0x2e4a7d);mech.position.set(-10,0,14);mech.rotation.y=PI;g.add(mech);
+ T.p2={bed:[22,24.4],pump:[32.4,-6],pumpBus:[30.4,-6],wash:W,hose:[-36.4,-19],park:[0,0]};terms.push(T);depot=T;return T}
 // ---- ruta completa ciudad A → carretera → ciudad B (determinista)
 const ROUTES={};
 function getRoute(A,Bc,dist){const key=A+'>'+Bc;if(ROUTES[key])return ROUTES[key];
@@ -709,8 +745,8 @@ function buildPlayer(){const g=person(0xffffff,0x1d2b44);box(g,.34,.1,.34,0x0f6e
 let stubs={};
 function disposeObj(o){if(o.parent)o.parent.remove(o);o.traverse(c=>{if(c.geometry&&!SHARED.has(c.geometry))c.geometry.dispose();if(c.material&&!c.material.userData.keep&&c.material!==movieMat)c.material.dispose()})}
 function buildCity(){
- disposeWorld();terms=[];road=null;T1=null;trip=null;parador=null;cars=[];walkers=[];obst=[];rainOn=false;solids=[];sgrid=new Map();tlights=[];hsrc=[];stubs={};
- T0=buildTerminal(S.city,0,0,0,true);buildUrban(S.city,0,0);
+ disposeWorld();terms=[];road=null;T1=null;trip=null;parador=null;cars=[];walkers=[];obst=[];rainOn=false;solids=[];sgrid=new Map();tlights=[];hsrc=[];stubs={};depot=null;if(S.rest==null)S.rest=100;
+ T0=buildTerminal(S.city,0,0,0,true);buildUrban(S.city,0,0);buildDepot(S.city);
  nbrs(S.city).forEach(n=>{const Q=getRoute(S.city,n.c,n.d),g=new THREE.Group();world.add(g);const e=Q.uA+700;buildHighway(Q,Q.uA-40,e,g);
   const p=pAt(Q.pts,e,0),bg=new THREE.Group();bg.position.set(p.x,hAt(Q,e),p.z);bg.rotation.y=p.a;g.add(bg);for(let k=-3;k<=3;k++)box(bg,2.1,1,.4,k%2?0xffffff:0xd7263d,k*2.25,.8,0);
   sign(bg,['SOLO CON VIAJE ASIGNADO','TOMA UNA SALIDA EN TAQUILLA'],7,1.6,0,2.8,-.25,PI,{w:700,h:160,bg:'#b37400',font:'700 50px "Barlow Condensed",sans-serif'});addSolid(p.x,p.z,p.a,16,1.2,'stub:'+n.c);
@@ -755,7 +791,7 @@ function depart(){trip.stage='drive';trip.departAt=S.time;const late=S.time-trip
  const miss=trip.bagsTotal-trip.bagsIn;if(miss>0){trip.sat-=miss*3;toast(`Quedaron ${miss} maletas sin cargar: quejas de pasajeros`,'bad')}
  if(bus.hatchT>0){bus.hatchT=0;toast('Cerraste la bodega a tiempo')}
  if(trip.insp.filter(Boolean).length>=7){trip.events=trip.events.filter(e=>e.t!=='flat'||Math.random()<.4);trip.sat+=2}
- toast(`¡Buen viaje! ${CITIES[trip.to].n}, ${trip.dist} km`,'good');beep(660,.15);updObj()}
+ toast(`¡Buen viaje! ${CITIES[trip.to].n}, ${trip.dist} km`,'good');if(S.rest<trip.dist*.14+15)toast(`Ojo: tu descanso (${Math.round(S.rest)}%) puede no alcanzar para este viaje`,'bad');beep(660,.15);updObj()}
 
 function boardPax(){trip.boarded=true;const[dx,dz]=doorWorld();trip.waiting.forEach((p,i)=>walk(p,[[dx+rnd(-.3,.3),dz]],2+i*.6,()=>world.remove(p)));trip.waiting=[];
  let k=0;const iv=setInterval(()=>{if(!bus||!trip||k>=trip.pax){clearInterval(iv);return}bus.pax[k].visible=true;k++},120);updObj()}
@@ -780,7 +816,7 @@ function endTrip(){if(!trip||trip.stage!=='unload')return;const r=rec();
  const stars=Math.round(clamp(trip.sat/20,0,5)),satF=Math.round(trip.sat);
  const rows=[['Boletos vendidos',`${trip.pax} × ${cash(trip.price)}`,rev],['Bono de puntualidad',trip.late<=10?'a tiempo':'retraso',punct],['Propinas y satisfacción',`${Math.round(trip.sat)}%`,tips],['Casetas pagadas','',-trip.tolls],['Multas','',-trip.fines]];
  const net=total-trip.tolls-trip.fines;
- S.city=trip.to;S.time=Math.max(S.time,trip.eta)+ri(30,70);if(S.time>=1440){S.time-=1440;S.day++}
+ S.city=trip.to;advance(Math.max(0,trip.eta-S.time)+ri(30,70));
  board=[];trip=null;save();
  dialog(`Viaje completado: ${CITIES[S.city].n}`,`<p>${'★'.repeat(stars)}${'☆'.repeat(5-stars)} · Satisfacción de pasajeros ${satF}%</p><table>${rows.map(r=>`<tr><td>${r[0]}<br><small>${r[1]}</small></td><td class="n">${cash(r[2])}</td></tr>`).join('')}<tr class="tot"><td>Resultado del viaje</td><td class="n">${cash(net)}</td></tr></table><p style="margin-top:10px">+${xp} XP${lvl()>lv0?` · <b>¡Subiste a nivel ${lvl()}!</b>`:''}. Desgaste: motor ${Math.round(r.motor)}%, limpieza ${Math.round(r.clean)}%.</p>`,[{t:`Descansar y seguir en ${CITIES[S.city].n}`,pri:1,f:()=>{buildCity()}}]);
  $('#bEnd').classList.add('off')}
@@ -796,11 +832,14 @@ function toast(msg,kind){const now=performance.now();if(tlast[msg]&&now-tlast[ms
 function buildProg(){const pm=$('#progM');pm.innerHTML='';if(!road)return;$('#prog').classList.remove('off');const lab={caseta:'$',reten:'R',parador:'P',radar:'◎',pueblo:'⌂'};
  road.feats.forEach(f=>{if(!lab[f.t])return;const b=el('b');b.textContent=lab[f.t];b.style.left=(f.s/road.L*100)+'%';pm.append(b)});const me=el('b',{class:'me',id:'progMe'});me.textContent='▲';pm.append(me);const d=el('b');d.textContent=CITIES[trip.to].n.split(' ')[0];d.style.left='100%';pm.append(d)}
 
-function objectives(){const o=[];if(!trip){o.push(['Ve a la taquilla (E) y toma un viaje del tablero',0]);o.push(['Opcional: vende boletos en la ventanilla, visita el taller o la oficina de flota',0]);return['Turno libre',o]}
+function objectives(){const o=[];if(!trip){o.push(['Ve a la taquilla (E) y toma un viaje del tablero',0]);o.push(['Opcional: vende boletos en la ventanilla, visita el taller o la oficina de flota',0]);o.push(['Puedes manejar libremente por la ciudad o dormir en el encierro',0]);if(S.rest<50)o.push([`Descanso ${Math.round(S.rest)}%: duerme en el encierro`,0,1]);return['Turno libre',o]}
  const r=rec();
  if(trip.stage==='prep'){const ni=trip.insp.filter(Boolean).length;o.push([`Inspección: revisa las 6 llantas y el motor (${ni}/7)`,ni>=7]);o.push([`Carga el equipaje en la bodega (${trip.bagsIn}/${trip.bagsTotal})`,trip.bagsIn>=trip.bagsTotal]);o.push(['Revisa boletos en la puerta del autobús (E)',trip.boarded]);
   const need=trip.dist*.36;o.push([r.fuel<need*1.1?`Carga diésel: necesitas ${Math.round(need)} L, tienes ${Math.round(r.fuel)} L`:'Diésel suficiente',r.fuel>=need*1.1,r.fuel<need*1.1]);
-  o.push([`Siéntate al volante y sal por el portón antes de las ${hhmm(trip.dep)}`,0]);return[`Preparar salida a ${CITIES[trip.to].n}`,o]}
+  o.push([`Limpieza ${Math.round(r.clean)}% (lavado y basura)`,r.clean>=80]);
+  o.push([`Descanso ${Math.round(S.rest)}%`+(S.rest<60?': duerme en el encierro':''),S.rest>=60,S.rest<30]);
+  const open=S.time>=trip.dep-15;o.push([trip.boarded?'Pasajeros a bordo':open?'Estaciona en el andén 2 y revisa boletos en la puerta (E)':`Abordaje en el andén 2 a partir de las ${hhmm(trip.dep-15)}`,trip.boarded]);
+  o.push([`Sal por el portón a las ${hhmm(trip.dep)}`+(S.time>trip.dep?` (vas ${Math.round(S.time-trip.dep)} min tarde)`:''),0,S.time>trip.dep]);return[`Salida a ${CITIES[trip.to].n} · ${hhmm(trip.dep)}`,o]}
  if(trip.stage==='drive'){const left=Math.max(0,trip.dist*(1-bus.s/road.L));o.push([`Conduce a ${CITIES[trip.to].n}: faltan ${Math.round(left)} km`,0]);
   if(bus.flat>=0)o.push([`Llanta ponchada (${WHEELN[bus.flat]}): detente, baja y cámbiala`,0,1]);
   if(bus.eng)o.push(['Motor sobrecalentado: detente y revisa el motor (parte trasera)',0,1]);
@@ -816,6 +855,7 @@ function updObj(){const[t,o]=objectives();$('#objT').textContent=t;$('#objL').in
 /* ============ menús ============ */
 function taquilla(T){
  if(T!==T0){dialog('Taquilla',`<p>Estás de paso en ${esc(CITIES[T.cid].n)}. Termina tu viaje actual para tomar nuevas salidas desde aquí.</p>`);return}
+ board=board.filter(b=>b.dep>S.time+10);if(board.length<3&&!trip){genBoard();drawBoard(T0)}
  const box=el('div');
  if(trip){box.innerHTML=`<div class="trip-ref"><b>Tu viaje:</b> ${esc(CITIES[trip.to].n)} · ${trip.cls} · sale ${hhmm(trip.dep)} · ${trip.pax} pasajeros · ${cash(trip.price)} por boleto</div>`}
  else{box.append(el('p',{html:`Salidas desde <b>${esc(CITIES[S.city].n)}</b>. Tu autobús activo es <b>${esc(MODEL[rec().model].n)}</b> (clase ${MODEL[rec().model].cls}).`}));
@@ -823,8 +863,8 @@ function taquilla(T){
    box.append(el('div',{class:'trip'},el('div',{class:'t',html:hhmm(t.dep)}),el('div',{html:`<b>${esc(CITIES[t.to].n)}</b> · ${t.dist} km<small>${t.cls} · ${t.pax} pasajeros · ${cash(t.price)} c/u · ingreso ${cash(t.pax*t.price)}</small>`}),b))})}
  box.append(el('h4',{html:'Mapa de rutas'}));box.append(mapSVG());
  const btns=[{t:'Atender ventanilla',f:ventanilla},{t:'Cerrar'}];
- if(trip&&trip.stage==='prep'){btns.unshift({t:'Esperar hasta 10 min antes',f:()=>{if(S.time<trip.dep-10){S.time=trip.dep-10;toast('El tiempo pasa…')}}});btns.push({t:'Cancelar viaje (−'+cash(500)+')',f:()=>{S.money-=500;buildCity();toast('Viaje cancelado','bad')}})}
- if(!trip)btns.unshift({t:'Actualizar salidas (+30 min)',f:()=>{S.time+=30;genBoard();drawBoard(T0);taquilla(T0)}});
+ if(trip&&trip.stage==='prep'){box.append(el('p',{html:`Abordaje en el andén 2 a partir de las <b>${hhmm(trip.dep-15)}</b>. Mientras, puedes cargar diésel, lavar el autobús o descansar en el <b>encierro</b>.`}));btns.push({t:'Cancelar viaje (−'+cash(500)+')',f:()=>{S.money-=500;keepRebuild();toast('Viaje cancelado','bad')}})}
+ if(!trip)btns.unshift({t:'Actualizar salidas (+30 min)',f:()=>{advance(30);genBoard();drawBoard(T0);taquilla(T0)}});
  dialog('Taquilla y tablero de salidas',box,btns)}
 function mapSVG(){const W=600,H=300,px=c=>[(CITIES[c].lo+101.2)*W/14.8,(22-CITIES[c].la)*H/5.8];
  let s=`<svg id="map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mapa de rutas">`;EDGES.forEach(([a,b,d])=>{const[x1,y1]=px(a),[x2,y2]=px(b);const act=trip&&((a===trip.from&&b===trip.to)||(b===trip.from&&a===trip.to));s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${act?'#f2a900':'#0f6e6a'}" stroke-width="${act?6:3}" stroke-linecap="round"/>`});
@@ -861,7 +901,7 @@ function ticketCheck(){let i=0,ok=0;const n=5;const others=Object.keys(CITIES).f
   const html=`<div class="trip-ref">Tu salida: <b>${esc(CITIES[trip.to].n)}</b> · ${trip.cls} · ${fecha(S.day)} · ${hhmm(trip.dep)}</div><div class="ticket" style="margin-top:10px"><div class="hd"><span style="font:inherit;color:inherit">LÍNEA QUETZAL</span><span style="font:inherit;color:inherit">Asiento ${tk.seat}</span></div><div><span>Pasajero</span><b>${esc(tk.name)}</b></div><div><span>Destino</span><b>${esc(CITIES[tk.dest].n)}</b></div><div><span>Fecha</span><b>${fecha(tk.day)}</b></div><div><span>Hora</span><b>${hhmm(tk.time)}</b></div><div><span>Clase</span><b>${tk.cls}</b></div><div><span>Origen</span><b>${esc(CITIES[trip.from].n)}</b></div></div>`;
   dialog(`Boleto ${i} de ${n}`,html,[{t:'Puede abordar',pri:1,f:()=>{if(valid)ok++;else{trip.sat-=3;S.money-=300;toast('Dejaste subir un boleto inválido (−$300)','bad')}next()}},{t:'No puede abordar',f:()=>{if(!valid){ok++;toast('Bien visto: boleto inválido','good')}else{trip.sat-=4;toast('Ese boleto era válido: el pasajero se quejó','bad')}next()}}])};next()}
 function pauseMenu(){save();dialog('Pausa · '+slotName(),helpHTML(),[{t:'Reanudar',pri:1},{t:'Guardar',f:()=>{save();toast('Partida guardada','good')}},{t:'Mis partidas',f:slotsDlg},{t:touchOn?'Ocultar controles táctiles':'Mostrar controles táctiles',f:()=>setTouch(!touchOn,true)},{t:'Reposicionar autobús',f:resetBus},{t:'Volver al título',f:()=>{save();showTitle()}}])}
-function helpHTML(){return`<div class="keys"><kbd>W A S D / flechas</kbd><span>Caminar o conducir (S frena y luego reversa)</span><kbd>Arrastrar</kbd><span>Mirar alrededor</span><kbd>Shift</kbd><span>Correr</span><kbd>E (mantener)</kbd><span>Interactuar: taquilla, maletas, llantas, bomba, pasajeros…</span><kbd>F</kbd><span>Subir o bajar del autobús, sentarse o levantarse del volante</span><kbd>O</kbd><span>Abrir o cerrar la puerta</span><kbd>L · K · H</kbd><span>Luces · limpiaparabrisas · claxon</span><kbd>Z · X</kbd><span>Direccionales</span><kbd>Espacio</kbd><span>Freno de mano (en marcha es frenado de emergencia)</span><kbd>C</kbd><span>Cámara exterior o cabina</span><kbd>Esc</kbd><span>Pausa</span></div><p style="margin-top:12px;font-size:14px;color:#5b6b6a">En celular o tableta: joystick a la izquierda para caminar (al manejar se vuelve volante), botones a la derecha que cambian según lo que hagas, pedales de acelerar y frenar, y desliza el dedo en la pantalla para mirar alrededor. Puedes mostrarlos u ocultarlos desde el menú. La partida se guarda en este navegador.</p><p style="margin-top:8px;font-size:14px;color:#5b6b6a">En ruta: sal de la ciudad por la avenida que indica el letrero verde y sigue el marcador amarillo; respeta los semáforos, baja a 40 km/h en los pueblos y pasa los topes despacio. Frena con anticipación y toma las curvas con calma para que los pasajeros viajen cómodos.</p>`}
+function helpHTML(){return`<div class="keys"><kbd>W A S D / flechas</kbd><span>Caminar o conducir (S frena y luego reversa)</span><kbd>Arrastrar</kbd><span>Mirar alrededor</span><kbd>Shift</kbd><span>Correr</span><kbd>E (mantener)</kbd><span>Interactuar: taquilla, maletas, llantas, bomba, pasajeros…</span><kbd>F</kbd><span>Subir o bajar del autobús, sentarse o levantarse del volante</span><kbd>O</kbd><span>Abrir o cerrar la puerta</span><kbd>L · K · H</kbd><span>Luces · limpiaparabrisas · claxon</span><kbd>Z · X</kbd><span>Direccionales</span><kbd>Espacio</kbd><span>Freno de mano (en marcha es frenado de emergencia)</span><kbd>C</kbd><span>Cámara exterior o cabina</span><kbd>Esc</kbd><span>Pausa</span></div><p style="margin-top:12px;font-size:14px;color:#5b6b6a">En celular o tableta: joystick a la izquierda para caminar (al manejar se vuelve volante), botones a la derecha que cambian según lo que hagas, pedales de acelerar y frenar, y desliza el dedo en la pantalla para mirar alrededor. Puedes mostrarlos u ocultarlos desde el menú. La partida se guarda en este navegador.</p><p style="margin-top:8px;font-size:14px;color:#5b6b6a">Antes de salir: toma un viaje en la taquilla y, mientras llega la hora, maneja libremente, carga diésel, lava el autobús o duerme en el <b>encierro</b> (la barra «Descanso» baja con el tiempo y más al manejar). Los pasajeros abordan en el andén 2 a partir de 15 min antes; si llegas más de 40 min tarde pierdes el viaje. En ruta: sal de la ciudad por la avenida que indica el letrero verde y sigue el marcador amarillo; respeta los semáforos, baja a 40 km/h en los pueblos y pasa los topes despacio. Frena con anticipación y toma las curvas con calma para que los pasajeros viajen cómodos.</p>`}
 function resetBus(){if(road&&trip&&trip.stage==='drive'){const p=rp(clamp(bus.s,5,road.L-5),3.5);bus.x=p.x;bus.z=p.z;bus.yaw=p.a+PI}else{const[x,z]=T0.w(...T0.p.dep);bus.x=x;bus.z=z;bus.yaw=T0.yaw}bus.v=0;syncBus();if(rec().fuel<5){rec().fuel=40;S.money-=2000;toast('Auxilio vial: 40 L de diésel (−$2,000)','bad')}if(mode==='foot'){const[px,pz]=doorWorld();player.x=px+1;player.z=pz}toast('Autobús reposicionado')}
 
 /* ============ entrada ============ */
@@ -914,14 +954,22 @@ function interactions(){
    add('E','Oficina de flota',...T.w(...T.p.ofi),2.4,oficina);
    add('E','Hablar con el mecánico',...T.w(...T.p.mech),2.6,()=>taller(T));
    const[bx,bz]=T.w(...T.p.pumpBus),r=rec();
-   if(Math.hypot(bus.x-bx,bus.z-bz)<7&&r.fuel<MODEL[r.model].tank-1)add('E',`Cargar diésel (${cash((MODEL[r.model].tank-r.fuel)*24.5)})`,...T.w(...T.p.pump),2.6,()=>{const c=(MODEL[r.model].tank-r.fuel)*24.5;S.money-=c;r.fuel=MODEL[r.model].tank;toast(`Tanque lleno: ${cash(c)}`,'good');updObj();save()},2.5);
+   if(Math.hypot(bus.x-bx,bus.z-bz)<7&&r.fuel<MODEL[r.model].tank-1)add('E',fuelLabel(24.5),...T.w(...T.p.pump),2.6,()=>fuelUp(24.5),2.5);
    else add('E','Bomba de diésel: estaciona el autobús junto a ella',...T.w(...T.p.pump),2.6,()=>{});
    if(trip&&T===T0&&trip.stage==='prep'&&!player.carry&&trip.bagsCart>0)add('E','Tomar una maleta del carrito',...T.w(...T.p.cartD),2.2,()=>{trip.bagsCart--;player.carry=true;setCart(T0.carts.cartD,trip.bagsCart)});
    if(trip&&T===T1&&trip.stage==='unload'&&player.carry)add('E','Dejar la maleta en el carrito',...T.w(...T.p.cartA),2.4,()=>{player.carry=false;trip.bagsOut++;setCart(T1.carts.cartA,Math.min(8,trip.bagsOut));updObj()})}
+  if(depot){const D=depot,P=D.p2,r=rec();add('E','Dormitorio: descansar',...D.w(...P.bed),2.6,restDlg);
+   const[bx,bz]=D.w(...P.pumpBus);if(Math.hypot(bus.x-bx,bus.z-bz)<7&&r.fuel<MODEL[r.model].tank-1)add('E',fuelLabel(23.5),...D.w(...P.pump),2.6,()=>fuelUp(23.5),2.5);else add('E','Bomba del encierro: estaciona el autobús junto a ella',...D.w(...P.pump),2.6,()=>{});
+   const inW=(([a,b])=>a>P.wash[0]&&a<P.wash[1]&&b>P.wash[2]&&b<P.wash[3])(D.l(bus.x,bus.z));
+   if(inW&&busStill()&&r.clean<99)add('E',`Lavar el autobús con manguera (${cash(120)} · 20 min)`,...D.w(...P.hose),2.4,()=>{S.money-=120;advance(20);r.clean=100;toast('Autobús lavado y reluciente','good');if(trip&&trip.stage==='prep')trip.sat+=2;updObj();save()},3);
+   else add('E',r.clean>=99?'Lavado: el autobús ya está limpio':'Lavado: estaciona el autobús en el área azul',...D.w(...P.hose),2.4,()=>{})}
   if(parador&&trip){const pf=road.feats.find(f=>f.t==='parador');if(pf&&!pf.bought)add('E',`Comprar café y pan para los pasajeros (${cash(450)})`,...parador.kiosk,2.4,()=>{pf.bought=true;S.money-=450;trip.sat+=6;toast('Los pasajeros agradecen el café','good')})}
   // autobús
   const[dx,dz]=doorWorld();add('F','Subir al autobús',dx,dz,1.8,()=>enterBus());
-  if(trip&&trip.stage==='prep'&&!trip.boarded)add('E','Revisar boletos y abordar pasajeros',dx,dz,2,()=>ticketCheck());
+  if(trip&&trip.stage==='prep'&&!trip.boarded){const[ax,az]=T0.w(...T0.p.dep),atBay=Math.hypot(bus.x-ax,bus.z-az)<5;
+   if(S.time<trip.dep-15)add('E',`Abordaje a partir de las ${hhmm(trip.dep-15)}`,dx,dz,2,()=>toast(`Aún es temprano: los pasajeros abordan a partir de las ${hhmm(trip.dep-15)}`));
+   else if(!atBay)add('E','Estaciona el autobús en el andén 2 para abordar',dx,dz,2,()=>toast('Lleva el autobús al andén 2, donde esperan los pasajeros'));
+   else add('E','Revisar boletos y abordar pasajeros',dx,dz,2,()=>ticketCheck())}
   const[hx,hz]=bw(bus.W/2+.9,bus.hatchZ);
   if(trip&&player.carry&&trip.stage==='prep'&&bus.hatchT>0)add('E','Acomodar maleta en la bodega',hx,hz,2.4,()=>{player.carry=false;trip.bagsIn++;updObj();beep(220,.08)});
   else if(trip&&trip.stage==='unload'&&!player.carry&&bus.hatchT>0&&(trip.taken||0)<trip.bagsIn)add('E','Sacar una maleta de la bodega',hx,hz,2.4,()=>{player.carry=true;trip.taken=(trip.taken||0)+1});
@@ -936,13 +984,31 @@ function interactions(){
   addL('F','Sentarse al volante',-.5,-b.hz+1.4,.9,sitDown);
   addL('F','Bajar del autobús',b.W/2-.55,-b.hz+.9,.9,exitBus);
   addL('E','Panel de servicio a bordo',b.W/2-.5,-b.hz+1.75,.8,panel);
-  b.trash.forEach((t,i)=>addL('E','Recoger basura',t.position.x,t.position.z,.9,()=>{b.g.remove(t);b.trash.splice(b.trash.indexOf(t),1);rec().clean=Math.min(100,rec().clean+3);S.xp+=2;updObj()}));
+  b.trash.forEach((t,i)=>addL('E','Recoger basura',t.position.x,t.position.z,.9,()=>{b.g.remove(t);b.trash.splice(b.trash.indexOf(t),1);rec().clean=Math.min(100,rec().clean+3);S.xp+=2;advance(1);updObj()}));
   if(b.sickIdx>=0){const s=b.seats[b.sickIdx];addL('E','Atender al pasajero (agua y bolsa)',b.aisle,s.z,1,()=>{const p=b.pax[b.sickIdx];p.userData.torso.material=M(pick(SHIRTS));b.sickIdx=-1;trip.sat+=5;toast('El pasajero se siente mejor','good');updObj();if(b.sickMark){b.g.remove(b.sickMark);b.sickMark=null}},2)}
  }
  return A}
+function fuelLabel(pr){const r=rec(),l=MODEL[r.model].tank-r.fuel;return`Cargar diésel (${cash(l*pr)} · ${Math.round(3+l/25)} min)`}
+function fuelUp(pr){const r=rec(),l=MODEL[r.model].tank-r.fuel,c=l*pr;S.money-=c;r.fuel=MODEL[r.model].tank;advance(3+l/25);toast(`Tanque lleno: ${cash(c)} · ${Math.round(3+l/25)} min`,'good');updObj();save()}
+const REST_GAIN=.32;
+function restDlg(){const box=el('div'),tp=trip&&trip.stage==='prep'?trip:null;
+ box.append(el('p',{html:`Son las <b>${hhmm(S.time)}</b> y tu descanso está en <b>${Math.round(S.rest)}%</b>. `+(tp?`Tu salida a <b>${esc(CITIES[tp.to].n)}</b> es a las <b>${hhmm(tp.dep)}</b> y el abordaje abre a las <b>${hhmm(tp.dep-15)}</b>.`:'No tienes viaje asignado: toma uno en la taquilla cuando estés listo.')}));
+ const need=[];if(tp){const r=rec(),nf=tp.dist*.36;if(r.fuel<nf*1.1)need.push('cargar diésel (~'+Math.round(3+(MODEL[r.model].tank-r.fuel)/25)+' min)');if(r.clean<80)need.push('lavar (20 min)');if(tp.bagsIn<tp.bagsTotal)need.push('subir maletas');if(tp.insp.filter(Boolean).length<7)need.push('inspección')}
+ if(need.length)box.append(el('p',{html:`<small>Pendiente antes de abordar: ${need.join(', ')}.</small>`}));
+ [15,30,60,120,240,480].forEach(m=>{const wake=S.time+m,gain=Math.min(100,S.rest+m*REST_GAIN);let warn='';if(tp){if(wake>tp.dep+40)warn='¡Perderías la salida!';else if(wake>tp.dep)warn=`Saldrías ${Math.round(wake-tp.dep)} min tarde`;else if(wake>tp.dep-15)warn='Despiertas con el abordaje ya abierto'}
+  const b=el('button',{class:warn?'':'pri',on:()=>sleepFor(m)});b.textContent=m<60?m+' min':m/60+(m===60?' hora':' horas');
+  box.append(el('div',{class:'rest-opt'+(warn?' warn':'')},el('div',{html:`Despiertas a las <b>${hhmm(wake)}</b> · descanso ${Math.round(gain)}%<small>${warn||(tp?'Te queda '+Math.round(tp.dep-15-wake)+' min antes del abordaje':'')}</small>`}),b))});
+ dialog('Dormitorio de operadores',box,[{t:'No dormir'}])}
+function sleepFor(m){closeDlg();paused=true;const f=$('#fade');f.textContent='Durmiendo '+(m<60?m+' min':m/60+' h')+'…';f.classList.add('on');
+ setTimeout(()=>{advance(m);S.rest=Math.min(100,S.rest+m*REST_GAIN);lighting();f.classList.remove('on');paused=false;for(const k in keys)keys[k]=false;
+  toast(`Despiertas a las ${hhmm(S.time)} · descanso ${Math.round(S.rest)}%`,'good');updObj();save()},1300)}
+function keepRebuild(){const k={x:bus.x,z:bus.z,yaw:bus.yaw,mode,px:player.x,pz:player.z,pyaw:player.yaw,lx:player.lx,lz:player.lz};buildCity();
+ bus.x=k.x;bus.z=k.z;bus.yaw=k.yaw;syncBus();player.x=k.px;player.z=k.pz;player.yaw=k.pyaw;if(k.mode!=='foot'){mode=k.mode;player.lx=k.lx;player.lz=k.lz;player.g.visible=false}save()}
+function missTrip(){const to=CITIES[trip.to].n,dep=trip.dep;S.money-=1500;S.xp=Math.max(0,S.xp-25);keepRebuild();
+ dialog('Perdiste la salida',`<p>Los pasajeros a <b>${esc(to)}</b> esperaron hasta las ${hhmm(dep+40)} y la empresa reasignó el viaje a otro operador.</p><p>Penalización: <b>${cash(1500)}</b> y −25 XP. Organiza mejor tu descanso, la carga de diésel y el lavado para llegar a tiempo al andén.</p>`,[{t:'Entendido',pri:1}])}
 function enterBus(){if(Math.abs(bus.v)>.5)return;mode='inside';player.lx=bus.W/2-.6;player.lz=-bus.hz+1;ly=0;lp=-.05;bus.doorT=1;player.g.visible=false;if(player.carry){player.carry=false;if(trip&&trip.stage==='prep'){trip.bagsCart++;setCart(T0.carts.cartD,trip.bagsCart)}if(trip&&trip.stage==='unload')trip.taken--}}
 function exitBus(){mode='foot';snap=true;const[x,z]=doorWorld();player.x=x;player.z=z;player.yaw=bus.yaw-PI/2;camYaw=bus.yaw-PI/2;player.g.visible=true;bus.doorT=1}
-function sitDown(){mode='drive';snap=true;camPitch=.16;camMode='chase';bus.doorT=0;if(trip&&trip.stage==='prep'&&!trip.boarded){trip.sat-=6;toast('Los pasajeros abordaron sin revisión de boletos','bad');trip.waiting.forEach(p=>world.remove(p));trip.waiting=[];trip.boarded=true;for(let k=0;k<trip.pax;k++)bus.pax[k].visible=true;updObj()}
+function sitDown(){mode='drive';snap=true;camPitch=.16;camMode='chase';bus.doorT=0;if(trip&&trip.stage==='prep'&&!trip.boarded)toast(S.time<trip.dep-15?`Puedes mover el autobús libremente. Abordaje en el andén 2 a partir de las ${hhmm(trip.dep-15)}`:'Lleva el autobús al andén 2 y revisa boletos en la puerta');
  if(trip&&trip.stage==='unload')toast('Ya llegaste: descarga el equipaje y termina el viaje');camYaw=bus.yaw}
 function standUp(){delete pressed.KeyF;if(!busStill()){toast('Detén el autobús para levantarte','bad');return}bus.v=0;mode='inside';player.lx=-.1;player.lz=-bus.hz+1.4;ly=-PI/2;lp=0}
 function fixFlat(){const w=bus.wheels[bus.flat];w.g.position.y=.52;w.t.material=M(0x161616);rec().tires[bus.flat]=100;bus.flat=-1;if(bus.flatMark){world.remove(bus.flatMark);bus.flatMark=null}toast('Llanta de refacción instalada','good');trip&&(trip.sat+=2);updObj()}
@@ -970,7 +1036,14 @@ function lighting(){const h=(S.time%1440)/60;const d=h<5.5||h>20.5?0:h<7.5?(h-5.
 
 function update(dt){
  const r=rec();
- gclk+=dt;updLights();S.time+=dt*(trip&&trip.stage==='drive'?trip.mult:.25);if(S.time>=1440){S.time-=1440;S.day++}
+ gclk+=dt;updLights();const gm=dt*(trip&&trip.stage==='drive'?trip.mult:.25);advance(gm);
+ // ---- cansancio del operador
+ const driving=mode==='drive'&&Math.abs(bus.v)>1;S.rest=clamp((S.rest==null?100:S.rest)-gm*(.05+(driving?.09:0)),0,100);
+ const tiredA=mode==='drive'?clamp((32-S.rest)/32,0,1)*.6:0;if(Math.abs(tiredA-(hud.tA||0))>.02){hud.tA=tiredA;$('#tired').style.opacity=tiredA}
+ if(driving&&S.rest<30)toast(S.rest<15?'Te estás quedando dormido: descansa en el encierro':'Tienes sueño: tu descanso está bajo','bad');
+ if(driving&&S.rest<15&&!hud.blinkT&&Math.random()<dt*(S.rest<5?.12:.05)){hud.blinkT=.9;$('#blink').classList.add('on');bus.sIn=(bus.sIn||0)+(Math.random()<.5?-1:1)*.6;if(trip&&trip.stage==='drive')trip.sat-=1.5;toast('¡Cabeceaste al volante! Necesitas dormir','bad')}
+ if(hud.blinkT){hud.blinkT-=dt;if(hud.blinkT<=0){hud.blinkT=0;$('#blink').classList.remove('on')}}
+ if(trip&&trip.stage==='prep'&&S.time>trip.dep+40){missTrip();return}
  // ---- autobús
  let thr=0,brk=0,st=0;
  if(mode==='drive'){thr=(K('KeyW')||K('ArrowUp'))?1:0;brk=(K('KeyS')||K('ArrowDown'))?1:0;st=((K('KeyA')||K('ArrowLeft'))?1:0)-((K('KeyD')||K('ArrowRight'))?1:0);if(joy.id!==null){if(!touchOn){if(joy.y<-.15)thr=Math.max(thr,-joy.y);if(joy.y>.15)brk=Math.max(brk,joy.y)}if(Math.abs(joy.x)>.08)st=-joy.x}}
@@ -987,7 +1060,7 @@ function update(dt){
  if(!thr&&!brk)v-=Math.sign(v)*Math.min(Math.abs(v),(.18+Math.abs(v)*.012)*dt);
  // pendientes (con asistente de arranque en subida)
  if(!hb&&!(brk>0&&Math.abs(v)<.4)){if(!thr&&!brk&&Math.abs(v)<.3)v=0;else v-=9.8*Math.sin(bus.pitch||0)*dt}
- let inTerm=terms.some(T=>{const[a,b]=T.l(bus.x,bus.z);return T.p?Math.abs(a)<72&&Math.abs(b)<72:Math.abs(a)<24&&Math.abs(b)<52});
+ let inTerm=terms.some(T=>{const[a,b]=T.l(bus.x,bus.z);return T.p?Math.abs(a)<72&&Math.abs(b)<72:T.box?Math.abs(a)<T.box[0]&&Math.abs(b)<T.box[1]:Math.abs(a)<24&&Math.abs(b)<52});
  if(road){track(bus,bus.x,bus.z)}const inCity=road&&(bus.s<road.uA||bus.s>road.L-road.uB);
  const off=road&&!inTerm&&!inCity&&Math.abs(bus.lat)>10.2&&!onSide(bus.s,bus.lat);
  if(off&&Math.abs(v)>2){v-=v*.5*dt;if(trip&&trip.stage==='drive')trip.sat-=1.2*dt;toast('Te saliste del camino','bad')}
@@ -1025,7 +1098,7 @@ function update(dt){
  if(mode==='drive'&&Pr('KeyF'))standUp();
  // ---- carretera y viaje
  if(road&&trip){
-  if(trip.stage==='prep'&&bus.s>4&&Math.abs(bus.lat)<12)depart();
+  if(trip.stage==='prep'&&trip.boarded&&bus.s>4&&Math.abs(bus.lat)<12)depart();
   if(trip.stage==='drive'){
    for(const e of trip.events)if(!e.done&&bus.s>e.s){e.done=1;trigger(e)}
    if(trip.rainAt>=0&&bus.s>trip.rainAt&&!rainOn){rainOn=true;toast('Empezó a llover: usa el limpiaparabrisas (K)')}
@@ -1035,13 +1108,13 @@ function update(dt){
      f.arms.forEach(a=>a.rotation.z+=((f.open?1.35:0)-a.rotation.z)*Math.min(1,dt*3));if(f.open&&bus.s-bus.hz>f.s+15&&f.paid!=='x'){f.open=false;f.paid='x'}}
     if(f.t==='radar'&&!f.done&&bus.s>f.s){f.done=1;if(bus.v*3.6>f.lim+5){trip.fines+=900;S.money-=900;toast(`Radar: ibas a ${Math.round(bus.v*3.6)} km/h. Multa ${cash(900)}`,'bad');updObj()}}
     if(f.t==='reten'&&!f.done){f.of.rotation.y=f.stop?PI+Math.sin(performance.now()/200)*.6:PI;
-     if(f.stop&&bus.s>f.s-35&&bus.s<f.s+6&&busStill()){f.done=1;dialog('Puesto de revisión',`<p>«Buenas tardes, operador. Revisión de rutina: licencia, tarjeta de circulación y manifiesto de pasajeros.»</p><p>Muestras tus documentos en regla. Los agentes revisan la bodega y te dejan continuar.</p>`,[{t:'Continuar',pri:1,f:()=>{S.time+=8;S.xp+=10;toast('Revisión aprobada','good')}}])}
+     if(f.stop&&bus.s>f.s-35&&bus.s<f.s+6&&busStill()){f.done=1;dialog('Puesto de revisión',`<p>«Buenas tardes, operador. Revisión de rutina: licencia, tarjeta de circulación y manifiesto de pasajeros.»</p><p>Muestras tus documentos en regla. Los agentes revisan la bodega y te dejan continuar.</p>`,[{t:'Continuar',pri:1,f:()=>{advance(8);S.xp+=10;toast('Revisión aprobada','good')}}])}
      else if(bus.s>f.s+8){f.done=1;if(f.stop){trip.fines+=2500;S.money-=2500;trip.sat-=4;toast(`No te detuviste en el retén. Multa ${cash(2500)}`,'bad')}else if(bus.v*3.6>50){trip.fines+=800;S.money-=800;toast('Pasaste el retén demasiado rápido. Multa $800','bad')}updObj()}
      if(f.stop&&!f.warn&&bus.s>f.s-200){f.warn=1;toast('El agente te indica que te detengas en el retén')}}
     if(f.t==='tope'&&!f.done&&bus.s+bus.hz>f.s&&bus.s-bus.hz<f.s+2&&Math.abs(bus.lat)<9){f.done=1;const kmh=Math.abs(bus.v)*3.6;bus.bA=Math.min(.3,.05+Math.abs(bus.v)*.024);bus.bt=0;if(kmh>22){trip.sat-=Math.min(7,2+(kmh-22)*.25);toast(`¡Tope a ${Math.round(kmh)} km/h! Los pasajeros brincaron`,'bad');beep(80,.2,'square',.08)}else beep(70,.08,'triangle',.05)}
     if(f.t==='pueblo'&&!f.done&&bus.s>f.s){f.done=1;toast(`Entrando a ${f.name}: máximo 40 km/h, cuidado con los topes`)}
     if(f.t==='sema'&&!f.done){const fr=bus.s+bus.hz,sl=f.s-9;if(fr>sl&&fr<sl+12&&Math.abs(bus.lat)<9){f.done=1;if(lightState(f.off)==='R'&&Math.abs(bus.v)>1.5){trip.fines+=1200;S.money-=1200;trip.sat-=4;toast(`¡Te pasaste el semáforo en rojo! Multa ${cash(1200)}`,'bad');updObj()}}}
-    if(f.t==='parador'&&!f.done&&parador&&busStill()&&mode==='drive'){const[a,b]=parador.l(bus.x,bus.z);if(Math.abs(a)<22&&Math.abs(b)<48){f.done=1;trip.sat+=5;S.time+=15;toast(`Descanso en el parador ${f.name}: +satisfacción. Puedes bajar a comprar café.`,'good');updObj()}}}
+    if(f.t==='parador'&&!f.done&&parador&&busStill()&&mode==='drive'){const[a,b]=parador.l(bus.x,bus.z);if(Math.abs(a)<22&&Math.abs(b)<48){f.done=1;trip.sat+=5;advance(15);S.rest=Math.min(100,S.rest+6);toast(`Descanso en el parador ${f.name}: +satisfacción y +descanso. Puedes bajar a comprar café.`,'good');updObj()}}}
    if(bus.sickIdx>=0)trip.sat-=.06*dt;if(bus.flat>=0&&Math.abs(bus.v)>2)trip.sat-=.15*dt;
    if(night&&!bus.lights&&Math.abs(bus.v)>3){trip.sat-=.4*dt;toast('Es de noche: enciende las luces (L)','bad')}
    const lim=limitAt();if(bus.v*3.6>lim+8){trip.sat-=.25*dt;toast(`Exceso de velocidad: límite ${lim} km/h`,'bad')}
@@ -1052,7 +1125,7 @@ function update(dt){
  // tráfico
  if(road)updTraffic(dt);
  // lavado
- for(const T of terms){if(!T.p)continue;const wsh=inRect(T,T.p.wash,bus.x,bus.z)&&Math.abs(bus.v)<1.5;T.brushes.forEach(b=>b.rotation.y+=dt*(wsh?14:0));if(wsh&&r.clean<100){if(!bus.washing){bus.washing=1;S.money-=250;toast('Lavado automático: $250')}r.clean=Math.min(100,r.clean+18*dt);if(r.clean>=100){toast('Autobús reluciente','good');if(trip&&trip.stage==='prep')trip.sat+=2}}else if(!wsh)bus.washing=0}
+ for(const T of terms){if(!T.p)continue;const wsh=inRect(T,T.p.wash,bus.x,bus.z)&&Math.abs(bus.v)<1.5;T.brushes.forEach(b=>b.rotation.y+=dt*(wsh?14:0));if(wsh&&r.clean<100){if(!bus.washing){bus.washing=1;S.money-=250;toast('Lavado automático: $250')}r.clean=Math.min(100,r.clean+18*dt);advance(dt*2);if(r.clean>=100){toast('Autobús reluciente','good');if(trip&&trip.stage==='prep')trip.sat+=2}}else if(!wsh)bus.washing=0}
  // ---- jugador
  if(mode==='foot')moveFoot(dt);else{player.mv=0;if(mode==='inside')moveInside(dt)}
  player.amt+=((player.mv>0?Math.min(1.15,player.mv/3.4):0)-player.amt)*Math.min(1,dt*10);player.ph+=dt*(player.mv>0?player.mv*2.4:0);if(player.mv<=0)player.ph*=Math.max(0,1-dt*8);animPerson(player.g,player.ph,player.amt,player.carry);
@@ -1077,7 +1150,7 @@ function update(dt){
  hudT-=dt;if(hudT<=0){hudT=.15;drawHUD()}
  for(const k in pressed)delete pressed[k];
 }
-function limitAt(){const inT=terms.some(T=>T.p&&(([a,b])=>Math.abs(a)<72&&Math.abs(b)<72)(T.l(bus.x,bus.z)));if(inT)return 30;if(!road)return 50;return limS(bus.s)}
+function limitAt(){if(depot&&(([a,b])=>Math.abs(a)<40&&Math.abs(b)<44)(depot.l(bus.x,bus.z)))return 20;const inT=terms.some(T=>T.p&&(([a,b])=>Math.abs(a)<72&&Math.abs(b)<72)(T.l(bus.x,bus.z)));if(inT)return 30;if(!road)return 50;return limS(bus.s)}
 function crash(msg){crashT=1.5;toast(msg,'bad');beep(90,.35,'sawtooth',.1);if(trip){trip.crash++;trip.sat-=8}rec().motor=Math.max(5,rec().motor-4)}
 function busHits(){const pts=[];for(const sx of[-1,1])for(const sz of[-1,0,1])pts.push([sx*bus.W/2,sz*bus.hz]);const c=Math.cos(bus.yaw),s=Math.sin(bus.yaw);
  for(const[lx,lz]of pts){const wx=bus.x+lx*c+lz*s,wz=bus.z-lx*s+lz*c;for(const T of terms){const[a,b]=T.l(wx,wz);for(const q of T.cols)if(a>q[0]&&a<q[1]&&b>q[2]&&b<q[3])return true}if(hitSolid(wx,wz,0))return true}return false}
@@ -1116,14 +1189,14 @@ let guide=null;
 function guideTarget(){if(!guide){guide=marker(0xf2a900);guide.scale.setScalar(1.6);scene.add(guide)}let t=null;
  if(!trip){if(T0)t=[...T0.w(...T0.p.taq),3.2]}
  else if(trip.stage==='prep'){const dw=doorWorld();
-  if(mode==='foot'){if(player.carry)t=[...bw(bus.W/2+.9,bus.hatchZ),2.2];else if(trip.bagsIn<trip.bagsTotal&&trip.bagsCart>0)t=[...T0.w(...T0.p.cartD),2.6];else if(!trip.boarded)t=[...dw,2.8];else if(rec().fuel<trip.dist*.36*1.1)t=[...T0.w(...T0.p.pump),3];else t=[...dw,2.8]}
+  if(mode==='foot'){if(player.carry)t=[...bw(bus.W/2+.9,bus.hatchZ),2.2];else if(trip.bagsIn<trip.bagsTotal&&trip.bagsCart>0)t=[...T0.w(...T0.p.cartD),2.6];else if(!trip.boarded){if(S.time>=trip.dep-15)t=[...dw,2.8];else if(rec().fuel<trip.dist*.36*1.1)t=[...T0.w(...T0.p.pump),3];else if(depot&&S.rest<85)t=[...depot.w(...depot.p2.bed),3];else t=null}else if(rec().fuel<trip.dist*.36*1.1)t=[...T0.w(...T0.p.pump),3];else t=[...dw,2.8]}
   else if(mode==='inside'){const v=bus.g.localToWorld(new THREE.Vector3(-.7,bus.F+1.9,-bus.hz+1.25));t=[v.x,v.z,v.y]}
-  else{t=[...T0.w(0,-70),9]}}
+  else if(!trip.boarded){t=S.time>=trip.dep-15?[...T0.w(...T0.p.dep),4.5]:null}else{t=[...T0.w(0,-70),9]}}
  else if(trip.stage==='drive'){if(bus.flat>=0&&mode==='foot'){const w=bus.wheels[bus.flat];t=null}else if(bus.s>road.L-300&&T1){const[a,b,c,d]=T1.p.arr;t=[...T1.w((a+b)/2,(c+d)/2),5]}else if(bus.s<road.uA+20||bus.s>road.L-road.uB-30){const ss=Math.min(road.L-300,bus.s+55),p=rp(ss,0);t=[p.x,p.z,hAt(road,ss)+5.5]}}
  else if(trip.stage==='unload'&&mode==='foot'){if(player.carry)t=[...T1.w(...T1.p.cartA),2.6];else if(trip.bagsOut<trip.bagsIn)t=[...bw(bus.W/2+.9,bus.hatchZ),2.2]}
  guide.visible=!!t;if(t){guide.position.set(t[0],(t[2]||3)+Math.sin(performance.now()/300)*.25,t[1]);guide.rotation.y+=.03}}
 
-function drawHUD(){const r=rec(),m=MODEL[r.model];document.body.classList.toggle('driving',mode==='drive');$('#dash').classList.toggle('off',mode!=='drive');$('#hClock').textContent=`${fecha(S.day)} · ${hhmm(S.time)}`;$('#hMoney').textContent=`${cash(S.money)} · Nivel ${lvl()}`;
+function drawHUD(){const r=rec(),m=MODEL[r.model];document.body.classList.toggle('driving',mode==='drive');$('#dash').classList.toggle('off',mode!=='drive');$('#hClock').textContent=`${fecha(S.day)} · ${hhmm(S.time)}`;$('#hMoney').textContent=`${cash(S.money)} · Nivel ${lvl()}`;const rs=S.rest==null?100:S.rest;$('#bRest').style.width=rs+'%';$('#bRest').style.background=rs<25?'#d7263d':rs<50?'#f2a900':'#3fbf9f';$('#tRest').textContent=Math.round(rs)+'%';
  const ht=$('#hTrip');ht.textContent=hud.trip||(CITIES[S.city].n+' · '+m.n);
  $('#spd b').textContent=Math.round(Math.abs(bus.v)*3.6);$('#lim').textContent=limitAt();$('#gear').textContent=mode!=='drive'?'P':bus.v<-.1?'R':Math.abs(bus.v)<.1?'N':'D';
  const fp=r.fuel/m.tank*100;$('#bFuel').style.width=fp+'%';$('#bFuel').style.background=fp<20?'#d7263d':'#3fbf9f';$('#tFuel').textContent=Math.round(r.fuel)+' L';
