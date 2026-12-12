@@ -33,23 +33,35 @@ jobs:
           fi
 
       - uses: actions/setup-java@v4
+        id: java
         if: steps.chk.outputs.skip != 'true'
         with:
           distribution: temurin
           java-version: '17'
 
       - uses: android-actions/setup-android@v3
+        id: sdk
         if: steps.chk.outputs.skip != 'true'
 
       - name: Recuperar la clave de firma
+        id: key
         if: steps.chk.outputs.skip != 'true'
         env:
           LQ_KEYSTORE_B64: ${{ secrets.LQ_KEYSTORE_B64 }}
+          LQ_STORE_PASSWORD: ${{ secrets.LQ_STORE_PASSWORD }}
         run: |
-          if [ -z "$LQ_KEYSTORE_B64" ]; then echo "Falta el secreto LQ_KEYSTORE_B64"; exit 1; fi
-          echo "$LQ_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          if [ -z "$LQ_KEYSTORE_B64" ]; then echo "::error::Falta el secreto LQ_KEYSTORE_B64 (revisa el nombre exacto)"; exit 1; fi
+          if [ -z "$LQ_STORE_PASSWORD" ]; then echo "::error::Falta el secreto LQ_STORE_PASSWORD (revisa el nombre exacto)"; exit 1; fi
+          # Quita espacios o saltos de línea que se cuelan al copiar y pegar
+          printf '%s' "$LQ_KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/release.jks" 2>/dev/null \
+            || { echo "::error::LQ_KEYSTORE_B64 no es base64 válido: vuelve a copiar la línea completa"; exit 1; }
+          echo "Tamaño de la clave: $(wc -c < "$RUNNER_TEMP/release.jks") bytes"
+          keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass "$(printf '%s' "$LQ_STORE_PASSWORD" | tr -d '\r\n')" -alias lineaquetzal >/dev/null 2>&1 \
+            || { echo "::error::La clave no abre con LQ_STORE_PASSWORD, o el archivo llegó incompleto ($(wc -c < "$RUNNER_TEMP/release.jks") bytes; deben ser 2676)"; exit 1; }
+          echo "::notice::Clave de firma verificada"
 
       - name: Compilar APK firmado
+        id: gradle
         if: steps.chk.outputs.skip != 'true'
         working-directory: android
         env:
@@ -58,7 +70,13 @@ jobs:
           LQ_KEY_PASSWORD: ${{ secrets.LQ_STORE_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          export LQ_STORE_PASSWORD="$(printf '%s' "$LQ_STORE_PASSWORD" | tr -d '\r\n')" LQ_KEY_PASSWORD="$(printf '%s' "$LQ_KEY_PASSWORD" | tr -d '\r\n')"
+          if ! ./gradlew assembleRelease --no-daemon --stacktrace > gradle.log 2>&1; then
+            msg=$(grep -E "What went wrong|error:|Error|FAILURE|Caused by|> " gradle.log | grep -v "^> Task" | head -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Fallo de Gradle::$msg"
+            tail -60 gradle.log
+            exit 1
+          fi
           cp app/build/outputs/apk/release/app-release.apk ../linea-quetzal.apk
 
       - name: Leer versión
@@ -67,6 +85,10 @@ jobs:
         run: |
           echo "name=$(jq -r .apkVersionName docs/version.json)" >> "$GITHUB_OUTPUT"
           jq -r .notes docs/version.json > notas.txt
+
+      - name: Informe de fallo
+        if: failure()
+        run: echo "::error title=Pasos::chk=${{ steps.chk.outcome }} java=${{ steps.java.outcome }} sdk=${{ steps.sdk.outcome }} clave=${{ steps.key.outcome }} gradle=${{ steps.gradle.outcome }} version=${{ steps.v.outcome }}"
 
       - uses: softprops/action-gh-release@v2
         if: steps.chk.outputs.skip != 'true'
