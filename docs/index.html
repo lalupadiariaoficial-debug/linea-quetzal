@@ -188,6 +188,7 @@ body.touch #bEnd{bottom:auto;top:56px}
 <script>
 {
 /* ============ utilidades ============ */
+const WEBVER='1.1.0';
 const PI=Math.PI,TAU=PI*2;
 const $=s=>document.querySelector(s);
 const rnd=(a,b)=>a+Math.random()*(b-a),ri=(a,b)=>Math.floor(rnd(a,b+1)),pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -943,7 +944,7 @@ function start(newGame){initAudio();if(newGame){save();S=fresh();board=[];bus=nu
 $('#bNew').onclick=()=>start(true);$('#bSlots').onclick=slotsDlg;
 $('#bCont').onclick=()=>{const l=latest();if(l)playSlot(l.id);else start(true)};
 $('#bHelp').onclick=()=>dialog('Controles',helpHTML());
-const boot=()=>{S=loadSave()||fresh();buildCity();$('#loadMsg').textContent=`Versión de navegador · guarda tu progreso automáticamente`;updCont();requestAnimationFrame(loop)};
+const boot=()=>{S=loadSave()||fresh();buildCity();const am=navigator.userAgent.match(/LineaQuetzalApp\/([\d.]+)/);$('#loadMsg').textContent=`Juego v${WEBVER}${am?' · App v'+am[1]:''} · guarda tu progreso automáticamente`;updCont();requestAnimationFrame(loop)};
 Promise.race([document.fonts?document.fonts.load('800 64px "Barlow Condensed"'):Promise.resolve(),new Promise(r=>setTimeout(r,2500))]).then(boot,boot);
 }
 </script>
