@@ -10,7 +10,7 @@ Simulador 3D de autobuses foráneos en México con una línea ficticia. Se juega
 | Qué cambia | Qué hacer | Cómo le llega al jugador |
 |---|---|---|
 | El juego (`docs/index.html`) | Subir el cambio a `main` | GitHub Pages se actualiza en 1–2 minutos y la app carga la versión nueva al abrirse |
-| La app Android (`android/`) | Subir `apkVersionCode` y `apkVersionName` en `docs/version.json`, y crear la etiqueta `vX.Y.Z` | GitHub Actions compila y firma el APK y lo publica en Releases; la app avisa y ofrece descargarlo |
+| La app Android (`android/`) | Subir `apkVersionCode` y `apkVersionName` en `docs/version.json` y subir el cambio a `main` | GitHub Actions compila y firma el APK y lo publica en Releases; la app avisa y ofrece descargarlo |
 
 La app también trae una copia del juego para jugar sin conexión.
 
@@ -18,7 +18,7 @@ La app también trae una copia del juego para jugar sin conexión.
 
 - `docs/`: el juego (GitHub Pages sirve esta carpeta): `index.html`, `three.min.js` y `version.json`.
 - `android/`: la app (WebView a pantalla completa, en horizontal).
-- `.github/workflows/android.yml`: compila y firma el APK al subir una etiqueta `v*`.
+- `.github/workflows/android.yml`: compila y firma el APK cuando cambia la versión en `docs/version.json` y lo publica en Releases.
 
 ## Secretos del repositorio (para firmar el APK)
 

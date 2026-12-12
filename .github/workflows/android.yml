@@ -1,9 +1,14 @@
 name: Compilar APK
 
-# Se ejecuta al subir una etiqueta vX.Y.Z (o a mano desde la pestaña Actions).
+# Se ejecuta al subir a main un cambio en docs/version.json, en android/ o en este archivo
+# (o a mano desde la pestaña Actions). Solo publica si esa versión aún no existe en Releases.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths:
+      - 'docs/version.json'
+      - 'android/**'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
@@ -14,15 +19,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: ¿Ya existe esta versión?
+        id: chk
+        run: |
+          NAME=$(jq -r .apkVersionName docs/version.json)
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$NAME" >/dev/null; then
+            echo "La versión v$NAME ya está publicada; sube apkVersionCode y apkVersionName para crear otra."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-java@v4
+        if: steps.chk.outputs.skip != 'true'
         with:
           distribution: temurin
           java-version: '17'
 
       - uses: android-actions/setup-android@v3
+        if: steps.chk.outputs.skip != 'true'
 
       - name: Recuperar la clave de firma
+        if: steps.chk.outputs.skip != 'true'
         env:
           LQ_KEYSTORE_B64: ${{ secrets.LQ_KEYSTORE_B64 }}
         run: |
@@ -30,6 +50,7 @@ jobs:
           echo "$LQ_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
       - name: Compilar APK firmado
+        if: steps.chk.outputs.skip != 'true'
         working-directory: android
         env:
           LQ_KEYSTORE: ${{ runner.temp }}/release.jks
@@ -41,14 +62,17 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk ../linea-quetzal.apk
 
       - name: Leer versión
+        if: steps.chk.outputs.skip != 'true'
         id: v
         run: |
           echo "name=$(jq -r .apkVersionName docs/version.json)" >> "$GITHUB_OUTPUT"
           jq -r .notes docs/version.json > notas.txt
 
       - uses: softprops/action-gh-release@v2
+        if: steps.chk.outputs.skip != 'true'
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', steps.v.outputs.name) }}
+          tag_name: v${{ steps.v.outputs.name }}
+          target_commitish: ${{ github.sha }}
           name: Línea Quetzal ${{ steps.v.outputs.name }}
           body_path: notas.txt
           files: linea-quetzal.apk
