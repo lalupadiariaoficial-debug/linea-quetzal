@@ -1,0 +1,53 @@
+import groovy.json.JsonSlurper
+
+plugins { id 'com.android.application' }
+
+// Versión del APK: se toma de docs/version.json (única fuente de verdad)
+def ver = new JsonSlurper().parse(rootProject.file('../docs/version.json'))
+
+android {
+    namespace 'com.lineaquetzal.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.lineaquetzal.app'
+        minSdk 26
+        targetSdk 34
+        versionCode ver.apkVersionCode as int
+        versionName ver.apkVersionName as String
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv('LQ_KEYSTORE') ?: rootProject.file('release.jks').path
+            storeFile file(ks)
+            storePassword System.getenv('LQ_STORE_PASSWORD')
+            keyAlias System.getenv('LQ_KEY_ALIAS') ?: 'lineaquetzal'
+            keyPassword System.getenv('LQ_KEY_PASSWORD')
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    buildFeatures { buildConfig true }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Copia incluida del juego (para jugar sin internet)
+    sourceSets.main.assets.srcDirs += ["$buildDir/generated/gameAssets"]
+}
+
+tasks.register('copyGame', Copy) {
+    from rootProject.file('../docs')
+    include 'index.html', 'three.min.js'
+    into "$buildDir/generated/gameAssets/game"
+}
+preBuild.dependsOn copyGame

@@ -1,0 +1,10 @@
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/teal_deep</item>
+        <item name="android:statusBarColor">@color/teal_deep</item>
+        <item name="android:navigationBarColor">@color/teal_deep</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+    <color name="teal_deep">#08302F</color>
+    <color name="teal">#0F6E6A</color>
+</resources>
